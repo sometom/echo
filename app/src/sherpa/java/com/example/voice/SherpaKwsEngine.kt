@@ -9,59 +9,72 @@ import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.k2fsa.sherpa.onnx.OnlineStream
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.sqrt
 
 /**
  * Default offline engine powered by sherpa-onnx KeywordSpotter.
  * Reads the 3.3M int8 GigaSpeech Zipformer KWS model directly from APK assets via AssetManager
  * (with noCompress for .onnx/.ort) — zero disk writes and zero copies to filesDir.
+ *
+ * All native AudioRecord and KeywordSpotter lifetimes are serialized with a shared Mutex so
+ * prefix toggles or rapid engine switches can never overlap native decode/release calls.
  */
 class SherpaKwsEngine(
   private val context: Context,
   private val listener: VoiceEngineListener,
 ) : OfflineVoiceEngine {
 
-  private var scope: CoroutineScope? = null
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private var workerJob: Job? = null
+  private val sessionCounter = AtomicLong(0L)
+  @Volatile private var stopped = false
   @Volatile private var currentPrefixMode = false
 
   override fun start(useEchoPrefix: Boolean) {
+    stopped = false
     currentPrefixMode = useEchoPrefix
-    if (workerJob?.isActive == true) return
+    val sessionId = sessionCounter.incrementAndGet()
 
     if (!hasBundledModel(useEchoPrefix)) {
       listener.onError(EngineError.SherpaModelMissing)
       return
     }
 
-    val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    scope = engineScope
-    workerJob = engineScope.launch {
-      runCaptureLoop(useEchoPrefix)
+    val previous = workerJob
+    workerJob = scope.launch {
+      previous?.cancelAndJoin()
+      if (stopped || sessionId != sessionCounter.get()) return@launch
+      nativeLifecycleMutex.withLock {
+        if (stopped || sessionId != sessionCounter.get()) return@withLock
+        runCaptureLoop(useEchoPrefix, sessionId)
+      }
     }
   }
 
   override fun updatePrefixMode(useEchoPrefix: Boolean) {
-    if (currentPrefixMode == useEchoPrefix) return
-    currentPrefixMode = useEchoPrefix
-    stop()
+    if (currentPrefixMode == useEchoPrefix && workerJob?.isActive == true) return
     start(useEchoPrefix)
   }
 
   override fun stop() {
+    stopped = true
+    sessionCounter.incrementAndGet()
     workerJob?.cancel()
     workerJob = null
-    scope?.cancel()
-    scope = null
   }
 
   private fun hasBundledModel(useEchoPrefix: Boolean): Boolean {
@@ -76,8 +89,9 @@ class SherpaKwsEngine(
   }
 
   @SuppressLint("MissingPermission")
-  private suspend fun runCaptureLoop(useEchoPrefix: Boolean) {
+  private suspend fun runCaptureLoop(useEchoPrefix: Boolean, sessionId: Long) {
     var spotter: KeywordSpotter? = null
+    var stream: OnlineStream? = null
     var audioRecord: AudioRecord? = null
 
     try {
@@ -106,7 +120,7 @@ class SherpaKwsEngine(
 
       // Reads directly out of APK assets via AAssetManager — zero disk writes.
       spotter = KeywordSpotter(assetManager = context.assets, config = config)
-      val stream = spotter.createStream()
+      stream = spotter.createStream()
 
       val minBufferBytes = AudioRecord.getMinBufferSize(
         SAMPLE_RATE,
@@ -118,7 +132,7 @@ class SherpaKwsEngine(
         return
       }
 
-      val bufferBytes = maxOf(minBufferBytes, CHUNK_SAMPLES * 2 * 2)
+      val bufferBytes = maxOf(minBufferBytes, CHUNK_SAMPLES * 2 * 4)
       audioRecord = AudioRecord(
         MediaRecorder.AudioSource.MIC,
         SAMPLE_RATE,
@@ -140,7 +154,7 @@ class SherpaKwsEngine(
       var inSpeechWindow = false
       var hangoverFrames = 0
 
-      while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+      while (currentCoroutineContext().isActive && !stopped && sessionId == sessionCounter.get()) {
         val read = audioRecord.read(pcmBuffer, 0, pcmBuffer.size)
         if (read <= 0) continue
 
@@ -154,7 +168,7 @@ class SherpaKwsEngine(
         val chunk = floatBuffer.copyOf(read)
 
         // RMS silence gating with a 256ms pre-roll buffer so quiet consonant onsets
-        // ("st-", "k-", "m-") are never clipped before RMS crosses the threshold.
+        // are never clipped before RMS crosses the threshold.
         if (rms >= SILENCE_RMS_THRESHOLD) {
           if (!inSpeechWindow) {
             inSpeechWindow = true
@@ -179,19 +193,23 @@ class SherpaKwsEngine(
 
         stream.acceptWaveform(chunk, sampleRate = SAMPLE_RATE)
         while (spotter.isReady(stream)) {
+          if (!currentCoroutineContext().isActive || stopped) break
           spotter.decode(stream)
         }
 
         val result = spotter.getResult(stream)
-        if (result.keyword.isNotBlank()) {
+        val keyword = result.keyword
+        if (!keyword.isNullOrBlank()) {
           spotter.reset(stream)
-          listener.onKeyword(result.keyword)
+          listener.onKeyword(keyword)
         }
       }
     } catch (_: SecurityException) {
       listener.onError(EngineError.MicPermissionMissing)
     } catch (e: Throwable) {
-      listener.onError(EngineError.AudioCaptureFailed(e.message ?: "Sherpa KWS error"))
+      if (!stopped && sessionId == sessionCounter.get()) {
+        listener.onError(EngineError.AudioCaptureFailed(e.message ?: "Sherpa KWS error"))
+      }
     } finally {
       try {
         audioRecord?.stop()
@@ -200,6 +218,10 @@ class SherpaKwsEngine(
       try {
         audioRecord?.release()
       } catch (_: RuntimeException) {
+      }
+      try {
+        stream?.release()
+      } catch (_: Throwable) {
       }
       try {
         spotter?.release()
@@ -216,6 +238,8 @@ class SherpaKwsEngine(
     const val TOKENS_FILE = "tokens.txt"
     const val KEYWORDS_SINGLE_FILE = "keywords_single.txt"
     const val KEYWORDS_ECHO_FILE = "keywords_echo.txt"
+
+    private val nativeLifecycleMutex = Mutex()
 
     private const val SAMPLE_RATE = 16_000
     private const val FEATURE_DIM = 80

@@ -136,16 +136,18 @@ jobs:
         run: |
           chmod +x gradlew || true
           if [ "$BUILD_VARIANT" = "release" ]; then
-            ./gradlew :app:assembleRelease --no-daemon
+            ./gradlew :app:assembleRelease -PtargetAbi=arm64-v8a --no-daemon
             APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           else
-            ./gradlew :app:assembleDebug --no-daemon
+            ./gradlew :app:assembleDebug -PtargetAbi=arm64-v8a --no-daemon
             APK_SRC=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
           fi
-          OUT_NAME="EchoControl-b${{ github.run_number }}-${BUILD_VARIANT}.apk"
+          OUT_NAME="EchoControl-b${{ github.run_number }}-${BUILD_VARIANT}-arm64.apk"
           cp "$APK_SRC" "$OUT_NAME"
           echo "APK_PATH=$OUT_NAME" >> "$GITHUB_ENV"
           ls -lh "$OUT_NAME"
+          echo "Top entries inside APK:"
+          unzip -l "$OUT_NAME" | sort -k1 -nr | head -n 15
 
       - name: Verify zero INTERNET permission in final APK
         run: |
@@ -165,7 +167,7 @@ jobs:
           name: EchoControl Build #${{ github.run_number }}
           make_latest: "true"
           body: |
-            Automated offline build from commit `${{ github.sha }}` (${{ github.ref_name }}).
+            Automated offline build (`arm64-v8a`, compressed native libs) from commit `${{ github.sha }}` (${{ github.ref_name }}).
 
             - Default engine: `sherpa-onnx` KeywordSpotter (`sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01`)
             - Alternate engine: Android On-Device `SpeechRecognizer` (API 31+)

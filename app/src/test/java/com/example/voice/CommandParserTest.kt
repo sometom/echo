@@ -50,6 +50,8 @@ class CommandParserTest {
     assertEquals(ParseResult.Command(VoiceCommand.STOP), parser.parse("echo pause", useEchoPrefix = true))
     now += 1_000L
     assertEquals(ParseResult.Command(VoiceCommand.KILL), parser.parse("please echo exit", useEchoPrefix = true))
+    now += 1_000L
+    assertEquals(ParseResult.Command(VoiceCommand.START), parser.parse("echo_begin", useEchoPrefix = true))
   }
 
   @Test

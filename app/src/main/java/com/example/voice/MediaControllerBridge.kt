@@ -20,39 +20,51 @@ class MediaControllerBridge(context: Context) {
   private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
   fun execute(command: VoiceCommand): VolumeSnapshot {
-    when (command) {
-      VoiceCommand.START -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
-      VoiceCommand.STOP -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
-      VoiceCommand.MORE -> audioManager.adjustStreamVolume(
-        AudioManager.STREAM_MUSIC,
-        AudioManager.ADJUST_RAISE,
-        AudioManager.FLAG_SHOW_UI,
-      )
-      VoiceCommand.LESS -> audioManager.adjustStreamVolume(
-        AudioManager.STREAM_MUSIC,
-        AudioManager.ADJUST_LOWER,
-        AudioManager.FLAG_SHOW_UI,
-      )
-      VoiceCommand.MUTE -> audioManager.adjustStreamVolume(
-        AudioManager.STREAM_MUSIC,
-        AudioManager.ADJUST_MUTE,
-        AudioManager.FLAG_SHOW_UI,
-      )
-      VoiceCommand.KILL -> Unit
+    try {
+      when (command) {
+        VoiceCommand.START -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+        VoiceCommand.STOP -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+        VoiceCommand.MORE -> adjustVolumeByPercent(+VOLUME_STEP_FRACTION)
+        VoiceCommand.LESS -> adjustVolumeByPercent(-VOLUME_STEP_FRACTION)
+        VoiceCommand.MUTE -> audioManager.adjustStreamVolume(
+          AudioManager.STREAM_MUSIC,
+          AudioManager.ADJUST_TOGGLE_MUTE,
+          AudioManager.FLAG_SHOW_UI,
+        )
+        VoiceCommand.KILL -> Unit
+      }
+    } catch (_: RuntimeException) {
+      // Prevent OEM media-session or audio-focus exceptions from crashing the service.
     }
     return readVolumeSnapshot()
   }
 
-  fun readVolumeSnapshot(): VolumeSnapshot {
+  private fun adjustVolumeByPercent(signedFraction: Float) {
     val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
     val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-    val isMuted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-      audioManager.isStreamMute(AudioManager.STREAM_MUSIC) || current == 0
-    } else {
-      current == 0
+    if (signedFraction > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+      audioManager.isStreamMute(AudioManager.STREAM_MUSIC)
+    ) {
+      audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
     }
-    val percent = ((current.toFloat() / max.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
-    return VolumeSnapshot(percent = percent, isMuted = isMuted)
+    val target = computeTargetVolume(current, max, signedFraction)
+    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI)
+  }
+
+  fun readVolumeSnapshot(): VolumeSnapshot {
+    return try {
+      val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+      val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+      val isMuted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        audioManager.isStreamMute(AudioManager.STREAM_MUSIC) || current == 0
+      } else {
+        current == 0
+      }
+      val percent = ((current.toFloat() / max.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
+      VolumeSnapshot(percent = percent, isMuted = isMuted)
+    } catch (_: RuntimeException) {
+      VolumeSnapshot(percent = 0, isMuted = false)
+    }
   }
 
   private fun dispatchMediaKey(keyCode: Int) {
@@ -61,5 +73,16 @@ class MediaControllerBridge(context: Context) {
     val upEvent = KeyEvent(downTime, downTime + 10L, KeyEvent.ACTION_UP, keyCode, 0)
     audioManager.dispatchMediaKeyEvent(downEvent)
     audioManager.dispatchMediaKeyEvent(upEvent)
+  }
+
+  companion object {
+    const val VOLUME_STEP_FRACTION = 0.15f
+
+    fun computeTargetVolume(current: Int, max: Int, signedFraction: Float): Int {
+      val safeMax = max.coerceAtLeast(1)
+      val step = (safeMax * kotlin.math.abs(signedFraction)).roundToInt().coerceAtLeast(1)
+      val delta = if (signedFraction >= 0f) step else -step
+      return (current + delta).coerceIn(0, safeMax)
+    }
   }
 }

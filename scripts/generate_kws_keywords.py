@@ -35,7 +35,7 @@ def encode_phrase(sp: spm.SentencePieceProcessor, phrase: str, valid_tokens: set
     missing = [p for p in pieces if p not in valid_tokens]
     if missing:
         raise ValueError(f"Tokens missing from tokens.txt for '{phrase}': {missing} (all={pieces})")
-    label = phrase.lower()
+    label = phrase.lower().replace(" ", "_")
     return f"{' '.join(pieces)} :{BOOST_SCORE} #{TRIGGER_THRESHOLD} @{label}"
 
 

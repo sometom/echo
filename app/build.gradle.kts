@@ -20,6 +20,21 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    val targetAbi = providers.gradleProperty("targetAbi").orNull
+    if (!targetAbi.isNullOrBlank()) {
+      ndk {
+        abiFilters += targetAbi.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+      }
+    }
+  }
+
+  // Compress native .so libraries inside the APK download (dramatically shrinks sherpa-onnx +
+  // onnxruntime). Note: Android extracts .so files once during APK installation.
+  packaging {
+    jniLibs {
+      useLegacyPackaging = true
+    }
   }
 
   // Keep .onnx/.ort files uncompressed inside the APK so sherpa-onnx can load them
@@ -56,7 +71,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
