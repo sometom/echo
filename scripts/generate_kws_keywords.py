@@ -9,11 +9,11 @@ try:
 except ImportError as exc:
     raise SystemExit("sentencepiece is required: pip install sentencepiece") from exc
 
-SINGLE_COMMANDS = ["start", "stop", "more", "less", "mute", "kill"]
+SINGLE_COMMANDS = ["begin", "pause", "plus", "minus", "silence", "exit"]
 ECHO_PHRASES = [f"echo {cmd}" for cmd in SINGLE_COMMANDS] + ["echo"]
 
-BOOST_SCORE = "1.5"
-TRIGGER_THRESHOLD = "0.25"
+BOOST_SCORE = "2.0"
+TRIGGER_THRESHOLD = "0.15"
 
 
 def load_token_set(tokens_path: Path) -> set[str]:
@@ -35,7 +35,8 @@ def encode_phrase(sp: spm.SentencePieceProcessor, phrase: str, valid_tokens: set
     missing = [p for p in pieces if p not in valid_tokens]
     if missing:
         raise ValueError(f"Tokens missing from tokens.txt for '{phrase}': {missing} (all={pieces})")
-    return f"{' '.join(pieces)} :{BOOST_SCORE} #{TRIGGER_THRESHOLD}"
+    label = phrase.lower()
+    return f"{' '.join(pieces)} :{BOOST_SCORE} #{TRIGGER_THRESHOLD} @{label}"
 
 
 def write_keywords(sp: spm.SentencePieceProcessor, valid_tokens: set[str], phrases: list[str], out_path: Path) -> None:

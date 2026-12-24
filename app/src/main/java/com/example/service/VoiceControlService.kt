@@ -175,9 +175,16 @@ class VoiceControlService : Service(), VoiceEngineListener {
       return
     }
     val volume = mediaBridge.execute(command)
-    val volumeLabel = if (volume.isMuted) "Muted" else "Vol ${volume.percent}%"
     val spokenPhrase = if (useEchoPrefix) "echo ${command.spoken}" else command.spoken
-    statusLine = "Last: \"$spokenPhrase\" · $volumeLabel"
+    val outcomeLabel = when (command) {
+      VoiceCommand.START -> "Play sent"
+      VoiceCommand.STOP -> "Pause sent"
+      VoiceCommand.MORE,
+      VoiceCommand.LESS,
+      VoiceCommand.MUTE -> if (volume.isMuted) "Muted" else "Vol ${volume.percent}%"
+      VoiceCommand.KILL -> "Closing"
+    }
+    statusLine = "Last: \"$spokenPhrase\" · $outcomeLabel"
     refreshNotification()
   }
 

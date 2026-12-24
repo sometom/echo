@@ -136,6 +136,8 @@ class SherpaKwsEngine(
 
       val pcmBuffer = ShortArray(CHUNK_SAMPLES)
       val floatBuffer = FloatArray(CHUNK_SAMPLES)
+      val preRoll = ArrayDeque<FloatArray>(PRE_ROLL_CHUNKS)
+      var inSpeechWindow = false
       var hangoverFrames = 0
 
       while (kotlinx.coroutines.currentCoroutineContext().isActive) {
@@ -149,18 +151,33 @@ class SherpaKwsEngine(
           sumSquares += sample * sample
         }
         val rms = sqrt(sumSquares / read)
+        val chunk = floatBuffer.copyOf(read)
 
-        // RMS silence gating skips ONNX CPU decoding during quiet stretches.
+        // RMS silence gating with a 256ms pre-roll buffer so quiet consonant onsets
+        // ("st-", "k-", "m-") are never clipped before RMS crosses the threshold.
         if (rms >= SILENCE_RMS_THRESHOLD) {
+          if (!inSpeechWindow) {
+            inSpeechWindow = true
+            for (buffered in preRoll) {
+              stream.acceptWaveform(buffered, sampleRate = SAMPLE_RATE)
+            }
+            preRoll.clear()
+          }
           hangoverFrames = HANGOVER_CHUNKS
         } else if (hangoverFrames > 0) {
           hangoverFrames -= 1
+          if (hangoverFrames == 0) {
+            inSpeechWindow = false
+          }
         } else {
+          if (preRoll.size >= PRE_ROLL_CHUNKS) {
+            preRoll.removeFirst()
+          }
+          preRoll.addLast(chunk)
           continue
         }
 
-        val samples = if (read == floatBuffer.size) floatBuffer else floatBuffer.copyOf(read)
-        stream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
+        stream.acceptWaveform(chunk, sampleRate = SAMPLE_RATE)
         while (spotter.isReady(stream)) {
           spotter.decode(stream)
         }
@@ -202,10 +219,11 @@ class SherpaKwsEngine(
 
     private const val SAMPLE_RATE = 16_000
     private const val FEATURE_DIM = 80
-    private const val CHUNK_SAMPLES = 1_024
-    private const val KEYWORDS_SCORE = 1.5f
-    private const val KEYWORDS_THRESHOLD = 0.25f
-    private const val SILENCE_RMS_THRESHOLD = 0.008
-    private const val HANGOVER_CHUNKS = 12
+    private const val CHUNK_SAMPLES = 512
+    private const val PRE_ROLL_CHUNKS = 8
+    private const val KEYWORDS_SCORE = 2.0f
+    private const val KEYWORDS_THRESHOLD = 0.15f
+    private const val SILENCE_RMS_THRESHOLD = 0.0025
+    private const val HANGOVER_CHUNKS = 24
   }
 }

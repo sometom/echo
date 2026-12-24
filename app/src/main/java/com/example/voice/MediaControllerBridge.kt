@@ -56,9 +56,9 @@ class MediaControllerBridge(context: Context) {
   }
 
   private fun dispatchMediaKey(keyCode: Int) {
-    val eventTime = SystemClock.uptimeMillis()
-    val downEvent = KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0)
-    val upEvent = KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, keyCode, 0)
+    val downTime = SystemClock.uptimeMillis()
+    val downEvent = KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, keyCode, 0)
+    val upEvent = KeyEvent(downTime, downTime + 10L, KeyEvent.ACTION_UP, keyCode, 0)
     audioManager.dispatchMediaKeyEvent(downEvent)
     audioManager.dispatchMediaKeyEvent(upEvent)
   }

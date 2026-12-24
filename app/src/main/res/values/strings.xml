@@ -10,8 +10,8 @@
     <string name="notification_title_sherpa">EchoControl · Sherpa</string>
     <string name="notification_title_on_device">EchoControl · On-Device</string>
     <string name="notification_title_echo_suffix"> · echo</string>
-    <string name="notification_hints_single">Say: start · stop · more · less · mute · kill</string>
-    <string name="notification_hints_echo">Say: echo start · echo stop · echo more · echo less · echo mute · echo kill</string>
+    <string name="notification_hints_single">Say: begin · pause · plus · minus · silence · exit</string>
+    <string name="notification_hints_echo">Say: echo begin · echo pause · echo plus · echo minus · echo silence · echo exit</string>
     <string name="notification_status_starting">Starting offline listener…</string>
     <string name="notification_status_sherpa_missing">Sherpa model missing · Tap On-Device or install Release APK</string>
     <string name="notification_status_on_device_unavailable">On-device recognizer unavailable (Android 12+ offline pack required)</string>

@@ -145,14 +145,18 @@ class OnDeviceSpeechEngine(
       recognizer
     } ?: return
 
+    val preferredLocale = Locale.getDefault().let { locale ->
+      if (locale.language.equals("en", ignoreCase = true)) locale else Locale.US
+    }
+
     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
       putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-      putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag())
+      putExtra(RecognizerIntent.EXTRA_LANGUAGE, preferredLocale.toLanguageTag())
       putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
       putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
       putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-      putExtra(EXTRA_COMPLETE_SILENCE_MS, 1_000L)
-      putExtra(EXTRA_POSSIBLY_COMPLETE_SILENCE_MS, 800L)
+      putExtra(EXTRA_COMPLETE_SILENCE_MS, 550L)
+      putExtra(EXTRA_POSSIBLY_COMPLETE_SILENCE_MS, 450L)
     }
 
     try {
@@ -193,11 +197,11 @@ class OnDeviceSpeechEngine(
   }
 
   companion object {
-    private const val AFTER_RESULT_DELAY_MS = 250L
+    private const val AFTER_RESULT_DELAY_MS = 120L
     private const val EXTRA_COMPLETE_SILENCE_MS =
       "android.speech.extras.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MS"
     private const val EXTRA_POSSIBLY_COMPLETE_SILENCE_MS =
       "android.speech.extras.SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MS"
-    private val BACKOFF_STEPS_MS = longArrayOf(700L, 1_500L, 3_000L)
+    private val BACKOFF_STEPS_MS = longArrayOf(400L, 1_000L, 2_200L)
   }
 }

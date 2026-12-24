@@ -1,12 +1,12 @@
 package com.example.voice
 
 enum class VoiceCommand(val spoken: String) {
-  START("start"),
-  STOP("stop"),
-  MORE("more"),
-  LESS("less"),
-  MUTE("mute"),
-  KILL("kill"),
+  START("begin"),
+  STOP("pause"),
+  MORE("plus"),
+  LESS("minus"),
+  MUTE("silence"),
+  KILL("exit"),
 }
 
 enum class VoiceEngineType {
