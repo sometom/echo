@@ -48,14 +48,21 @@ jobs:
         run: |
           mkdir -p app/libs
           AAR_URL=$(python3 - <<'PY'
-          import json, re, urllib.request
+          import json, os, re, urllib.request
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "EchoControl-CI",
+          }
+          token = os.environ.get("GH_TOKEN", "").strip()
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
           req = urllib.request.Request(
               "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases?per_page=15",
-              headers={"Accept": "application/vnd.github+json", "User-Agent": "EchoControl-CI"},
+              headers=headers,
           )
           with urllib.request.urlopen(req) as resp:
               releases = json.load(resp)
-          pattern = re.compile(r"^sherpa-onnx-\d+\.\d+\.\d+\.aar$")
+          pattern = re.compile(r"^sherpa-onnx-v?\d+\.\d+\.\d+\.aar$")
           for rel in releases:
               if rel.get("prerelease") or rel.get("draft"):
                   continue
@@ -68,7 +75,7 @@ jobs:
           PY
           )
           echo "Downloading sherpa-onnx AAR: $AAR_URL"
-          curl -fL "$AAR_URL" -o app/libs/sherpa-onnx.aar
+          curl -fL --retry 3 --retry-delay 2 "$AAR_URL" -o app/libs/sherpa-onnx.aar
           ls -lh app/libs/sherpa-onnx.aar
 
       - name: Download and bundle sherpa-onnx 3.3M KWS model
