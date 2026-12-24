@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">EchoControl</string>
+    <string name="notification_channel_name">Voice Control</string>
+    <string name="notification_channel_description">Persistent offline voice listening controls for EchoControl</string>
+    <string name="notification_action_kill">✕</string>
+    <string name="notification_action_prefix_off">Prefix: OFF</string>
+    <string name="notification_action_prefix_on">Prefix: ON</string>
+    <string name="notification_action_engine_sherpa">Sherpa</string>
+    <string name="notification_action_engine_on_device">On-Device</string>
+    <string name="notification_title_sherpa">EchoControl · Sherpa</string>
+    <string name="notification_title_on_device">EchoControl · On-Device</string>
+    <string name="notification_title_echo_suffix"> · echo</string>
+    <string name="notification_hints_single">Say: start · stop · more · less · mute · kill</string>
+    <string name="notification_hints_echo">Say: echo start · echo stop · echo more · echo less · echo mute · echo kill</string>
+    <string name="notification_status_starting">Starting offline listener…</string>
+    <string name="notification_status_sherpa_missing">Sherpa model missing · Tap On-Device or install Release APK</string>
+    <string name="notification_status_on_device_unavailable">On-device recognizer unavailable (Android 12+ offline pack required)</string>
+    <string name="notification_status_language_unavailable">Offline English speech pack not installed on this device</string>
+    <string name="notification_status_mic_permission">Microphone permission required to listen</string>
+    <string name="notification_status_echo_waiting">Heard \"echo\" — waiting for command…</string>
+    <string name="toast_mic_required">EchoControl needs Microphone permission to listen offline.</string>
+    <string name="toast_service_failed">Unable to start offline voice service.</string>
+</resources>

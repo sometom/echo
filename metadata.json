@@ -1,0 +1,6 @@
+{
+  "name": "EchoControl",
+  "description": "Offline, notification-only voice media control powered by sherpa-onnx KeywordSpotter and Android on-device SpeechRecognizer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
