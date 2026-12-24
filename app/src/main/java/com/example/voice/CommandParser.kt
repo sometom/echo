@@ -12,7 +12,7 @@ sealed interface ParseResult {
  * Includes per-command cooldown deduplication so partial + final transcripts never double-fire.
  */
 class CommandParser(
-  private val echoWindowMs: Long = 2_500L,
+  private val echoWindowMs: Long = DEFAULT_ECHO_WINDOW_MS,
   private val commandCooldownMs: Long = 550L,
   private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
@@ -83,5 +83,6 @@ class CommandParser(
 
   companion object {
     const val PREFIX_WORD = "echo"
+    const val DEFAULT_ECHO_WINDOW_MS = 2_500L
   }
 }

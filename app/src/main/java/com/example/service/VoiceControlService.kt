@@ -48,6 +48,14 @@ class VoiceControlService : Service(), VoiceEngineListener {
   private var isForegroundStarted: Boolean = false
   private var isShuttingDown: Boolean = false
 
+  private val echoTimeoutRunnable = Runnable {
+    if (isShuttingDown) return@Runnable
+    if (statusLine == getString(R.string.notification_status_echo_waiting)) {
+      statusLine = defaultHintText()
+      refreshNotification()
+    }
+  }
+
   override fun onCreate() {
     super.onCreate()
     mediaBridge = MediaControllerBridge(this)
@@ -68,6 +76,7 @@ class VoiceControlService : Service(), VoiceEngineListener {
           return START_NOT_STICKY
         }
         useEchoPrefix = !useEchoPrefix
+        mainHandler.removeCallbacks(echoTimeoutRunnable)
         commandParser.reset()
         statusLine = defaultHintText()
         promoteForegroundIfNeeded()
@@ -89,6 +98,7 @@ class VoiceControlService : Service(), VoiceEngineListener {
           VoiceEngineType.SHERPA -> VoiceEngineType.ON_DEVICE
           VoiceEngineType.ON_DEVICE -> VoiceEngineType.SHERPA
         }
+        mainHandler.removeCallbacks(echoTimeoutRunnable)
         commandParser.reset()
         statusLine = getString(R.string.notification_status_starting)
         promoteForegroundIfNeeded()
@@ -162,10 +172,15 @@ class VoiceControlService : Service(), VoiceEngineListener {
     when (result) {
       ParseResult.None -> Unit
       ParseResult.EchoHeard -> {
+        mainHandler.removeCallbacks(echoTimeoutRunnable)
         statusLine = getString(R.string.notification_status_echo_waiting)
         refreshNotification()
+        mainHandler.postDelayed(echoTimeoutRunnable, CommandParser.DEFAULT_ECHO_WINDOW_MS)
       }
-      is ParseResult.Command -> executeCommand(result.command)
+      is ParseResult.Command -> {
+        mainHandler.removeCallbacks(echoTimeoutRunnable)
+        executeCommand(result.command)
+      }
     }
   }
 
@@ -228,6 +243,7 @@ class VoiceControlService : Service(), VoiceEngineListener {
   private fun shutdownCleanly() {
     if (isShuttingDown) return
     isShuttingDown = true
+    mainHandler.removeCallbacks(echoTimeoutRunnable)
     stopActiveEngine()
     commandParser.reset()
     try {

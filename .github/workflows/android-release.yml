@@ -93,9 +93,9 @@ jobs:
           rm -rf "$DST"
           mkdir -p "$DST"
 
-          cp "$(ls "$SRC"/encoder-*.int8.onnx | head -n 1)" "$DST/encoder.int8.onnx"
-          cp "$(ls "$SRC"/decoder-*.int8.onnx | head -n 1)" "$DST/decoder.int8.onnx"
-          cp "$(ls "$SRC"/joiner-*.int8.onnx | head -n 1)" "$DST/joiner.int8.onnx"
+          cp "$(find "$SRC" -maxdepth 1 -name 'encoder-*.onnx' ! -name '*.int8.onnx' | head -n 1)" "$DST/encoder.onnx"
+          cp "$(find "$SRC" -maxdepth 1 -name 'decoder-*.onnx' ! -name '*.int8.onnx' | head -n 1)" "$DST/decoder.onnx"
+          cp "$(find "$SRC" -maxdepth 1 -name 'joiner-*.onnx' ! -name '*.int8.onnx' | head -n 1)" "$DST/joiner.onnx"
           cp "$SRC/tokens.txt" "$DST/tokens.txt"
           cp "$SRC/bpe.model" "$DST/bpe.model"
 
@@ -169,7 +169,7 @@ jobs:
           body: |
             Automated offline build (`arm64-v8a`, compressed native libs) from commit `${{ github.sha }}` (${{ github.ref_name }}).
 
-            - Default engine: `sherpa-onnx` KeywordSpotter (`sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01`)
+            - Default engine: `sherpa-onnx` KeywordSpotter (`gigaspeech-3.3M` FP32 + accent variants)
             - Alternate engine: Android On-Device `SpeechRecognizer` (API 31+)
             - Network permission: **None** (verified in CI)
             - Disk writes: **None** (models loaded directly from APK assets)

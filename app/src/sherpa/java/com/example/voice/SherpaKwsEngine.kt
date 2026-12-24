@@ -232,9 +232,9 @@ class SherpaKwsEngine(
 
   companion object {
     const val MODEL_ASSET_DIR = "kws-model"
-    const val ENCODER_FILE = "encoder.int8.onnx"
-    const val DECODER_FILE = "decoder.int8.onnx"
-    const val JOINER_FILE = "joiner.int8.onnx"
+    const val ENCODER_FILE = "encoder.onnx"
+    const val DECODER_FILE = "decoder.onnx"
+    const val JOINER_FILE = "joiner.onnx"
     const val TOKENS_FILE = "tokens.txt"
     const val KEYWORDS_SINGLE_FILE = "keywords_single.txt"
     const val KEYWORDS_ECHO_FILE = "keywords_echo.txt"
